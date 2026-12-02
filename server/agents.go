@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"os/exec"
 	"sort"
 	"strings"
@@ -70,13 +71,15 @@ func parseOrca(out []byte) ([]Agent, error) {
 		}
 	}
 	agents := []Agent{}
+	seen := map[string]bool{}
 	for _, it := range items {
 		obj, ok := it.(map[string]any)
 		if !ok {
 			continue
 		}
 		a := Agent{
-			ID:   firstString(obj, "orca_session_id", "orcaSessionId", "session_id", "sessionId", "id"),
+			// The pane comes first: Orca sometimes sends a null session ID.
+			ID:   firstString(obj, "paneKey", "pane_key", "orca_session_id", "orcaSessionId", "session_id", "sessionId", "id"),
 			Name: orcaName(obj),
 			Kind: firstString(obj, "agent", "agent_type", "agentType", "kind", "type", "provider"),
 		}
@@ -100,6 +103,18 @@ func parseOrca(out []byte) ([]Agent, error) {
 		if a.Name == "" {
 			a.Name = a.ID
 		}
+		// The Presto keeps 47 bytes of an ID, and Orca's pane keys are longer.
+		if len(a.ID) > 40 {
+			h := fnv.New64a()
+			h.Write([]byte(a.ID))
+			a.ID = fmt.Sprintf("%016x", h.Sum64())
+		}
+		// Two agents with one ID look like one agent flipping between their
+		// states on every update, and the Presto chimes at each flip.
+		for base, n := a.ID, 2; seen[a.ID]; n++ {
+			a.ID = fmt.Sprintf("%s#%d", base, n)
+		}
+		seen[a.ID] = true
 		agents = append(agents, a)
 	}
 	return agents, nil

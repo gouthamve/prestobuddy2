@@ -120,6 +120,35 @@ func TestParseOrcaWrappedResult(t *testing.T) {
 	}
 }
 
+// Orca can send null session IDs, and two agents can share a workspace.
+// Sharing an ID made the Presto see one agent flipping state, and chime, on
+// every update.
+func TestParseOrcaIDsStayDistinct(t *testing.T) {
+	out := []byte(`{"ok":true,"result":{"agents":[
+		{"orcaSessionId":null,"agent":"claude","state":"done","repo":"web-app","workspace":"fix-bug","paneKey":"5d6b0424-b6ed-4d61-b25d-cd0bc233157b:cbe23416-dc56-4a8d-97e6-1cc79222da3c"},
+		{"orcaSessionId":null,"agent":"claude","state":"waiting","repo":"web-app","workspace":"fix-bug","paneKey":"5d6b0424-b6ed-4d61-b25d-cd0bc233157b:fa863d88-4a74-4958-adaa-4c367a5be55d"},
+		{"agent":"claude","state":"done","repo":"web-app","workspace":"docs"},
+		{"agent":"claude","state":"working","repo":"web-app","workspace":"docs"}]}}`)
+	agents, err := parseOrca(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(agents) != 4 {
+		t.Fatalf("got %d agents, want 4: %+v", len(agents), agents)
+	}
+	seen := map[string]bool{}
+	for _, a := range agents {
+		if seen[a.ID] || len(a.ID) > 40 {
+			t.Errorf("bad ID %q in %+v", a.ID, agents)
+		}
+		seen[a.ID] = true
+	}
+	again, _ := parseOrca(out)
+	if again[0].ID != agents[0].ID || again[3].ID != agents[3].ID {
+		t.Errorf("IDs changed between polls: %+v then %+v", agents, again)
+	}
+}
+
 func TestOrcaName(t *testing.T) {
 	for in, want := range map[string]string{
 		`{"repo":"web-app","workspace":"fix-bug","title":"Fix the login bug"}`: "web-app / fix-bug",
