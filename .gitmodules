@@ -5,7 +5,7 @@
 [submodule "third_party/lvgl"]
 	path = third_party/lvgl
 	url = https://github.com/lvgl/lvgl.git
-	branch = v9.6.0
+	branch = v9.6.1
 [submodule "third_party/presto"]
 	path = third_party/presto
 	url = https://github.com/pimoroni/presto.git
